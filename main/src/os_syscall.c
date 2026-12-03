@@ -4,6 +4,8 @@
 #include <fcntl.h>
 #include <unistd.h>
 #include <dirent.h>
+#include <sys/select.h>
+#include <sys/stat.h>
 #include "esp_timer.h"
 
 #include "os_syscall.h"
@@ -68,6 +70,15 @@ typedef struct
     int cmd;
     va_list args;
 } ioctl_args;
+
+typedef struct
+{
+    int nfds;
+    fd_set *readfds;
+    fd_set *writefds;
+    fd_set *exceptfds;
+    struct timeval *timeout;
+} select_args;
 
 int syscall_file_read(fileop *fop)
 {
@@ -292,6 +303,18 @@ int syscall_settimeofday(struct timeval *tv)
     return settimeofday(tv,0);
 }
 
+int syscall_select(select_args *sa)
+{
+    return select(sa->nfds, sa->readfds, sa->writefds, sa->exceptfds, sa->timeout);
+}
+
+int syscall_mkdir(char *path)
+{
+    os_thread *current = os_threads_get_current_thread();
+    char *abspath = os_file_rel2abs(current->cwd,path);
+    return mkdir(abspath,0777);
+}
+
 int syscall_handler(int syscall, void *args)
 {
     //printf("syscall_handler(%d, %p)\r\n",syscall, args);
@@ -347,6 +370,12 @@ int syscall_handler(int syscall, void *args)
             break;
         case SYSCALL_SETTIMEOFDAY:
             return syscall_settimeofday(args);
+            break;
+        case SYSCALL_SELECT:
+            return syscall_select(args);
+            break;
+        case SYSCALL_MKDIR:
+            return syscall_mkdir(args);
             break;
     }
     return 0;

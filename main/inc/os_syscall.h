@@ -20,5 +20,7 @@ int syscall_handler(int syscall, void *args);
 #define SYSCALL_NANOSLEEP 14
 #define SYSCALL_GETTIMEOFDAY 15
 #define SYSCALL_SETTIMEOFDAY 16
+#define SYSCALL_SELECT 17
+#define SYSCALL_MKDIR 18
 
 #endif

@@ -29,13 +29,16 @@ int elf_file_read(FILE *app, void *buffer, int len)
     return fread(buffer,1,len,app);
 }
 
-void elf_get_strtab(FILE *app, int e_shoff, int e_shstrndx, char *strtab)
+char *elf_get_strtab(FILE *app, int e_shoff, int e_shstrndx)
 {
     Elf32_Shdr shdr;
+    char *strtab;
     elf_file_seek(app, e_shoff + sizeof(shdr) * e_shstrndx);
     elf_file_read(app, &shdr, sizeof(shdr));
     elf_file_seek(app, shdr.sh_offset);
+    strtab = os_psram_code_malloc(shdr.sh_size);
     elf_file_read(app, strtab, shdr.sh_size);
+    return strtab;
 }
 
 uint32_t elf_place_in_ram(FILE *app, int offset, int filesize, int ramsize)
@@ -139,7 +142,7 @@ uint32_t elf_load_sections(FILE *app, uint32_t e_entry, int e_shoff, int e_shnum
             for(j=0;j<shdr.sh_size;j+=sizeof(reloc))
             {
                 elf_file_read(app,&reloc,sizeof(reloc));
-                ELF_LOG("DUMP: %08lX %08lX %08lX\n",reloc.r_offset,reloc.r_info,reloc.r_addend);
+                //ELF_LOG("DUMP: %08lX %08lX %08lX\n",reloc.r_offset,reloc.r_info,reloc.r_addend);
             }
         }
         else if(!strcmp(&strtab[shdr.sh_name],".rela.data"))
@@ -160,7 +163,7 @@ uint32_t elf_load_sections(FILE *app, uint32_t e_entry, int e_shoff, int e_shnum
                     global_table_2[global_table_size_2-1] = reloc.r_offset;
                 }
 
-                ELF_LOG("DUMP: %08lX %08lX %08lX\n",reloc.r_offset,reloc.r_info,reloc.r_addend);
+                //ELF_LOG("DUMP: %08lX %08lX %08lX\n",reloc.r_offset,reloc.r_info,reloc.r_addend);
             }
         }
         else if(!strncmp(&strtab[shdr.sh_name],".rel",4))
@@ -233,6 +236,10 @@ uint32_t elf_load_sections(FILE *app, uint32_t e_entry, int e_shoff, int e_shnum
             global_table[i] -= bss_vaddr;
             global_table[i] += bss;
         }
+        else
+        {
+            ELF_LOG("not loaded %08lX",global_table[i]);
+        }
         ELF_LOG(" => %08lX\n",global_table[i]);
     }
     for(i=0;i<global_table_size_2;i++)
@@ -277,7 +284,7 @@ uint32_t elf_load_sections(FILE *app, uint32_t e_entry, int e_shoff, int e_shnum
 
 uint32_t elf_load(const char *filename)
 {
-    char strtab[256];
+    char *strtab;
     uint32_t entry;
     Elf32_Ehdr e32_hdr;
     size_t rv;
@@ -296,9 +303,16 @@ uint32_t elf_load(const char *filename)
         fclose(app);
         return 0;
     }
-    elf_get_strtab(app,e32_hdr.e_shoff,e32_hdr.e_shstrndx,strtab);
+    if(e32_hdr.e_ident[0] != 0x7F || e32_hdr.e_ident[1] != 0x45 || e32_hdr.e_ident[2] != 0x4C || e32_hdr.e_ident[3] != 0x46)
+    {
+        ELF_LOG("invalid header\n");
+        fclose(app);
+        return 0;
+    }
+    strtab = elf_get_strtab(app,e32_hdr.e_shoff,e32_hdr.e_shstrndx);
     entry = elf_load_sections(app,e32_hdr.e_entry,e32_hdr.e_shoff,e32_hdr.e_shnum,strtab);
     //entry = elf_load_sections(app,e32_hdr.e_phoff,e32_hdr.e_phnum,e32_hdr.e_entry);
     fclose(app);
+    os_psram_free(strtab);
     return entry;
 }
