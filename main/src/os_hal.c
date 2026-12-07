@@ -58,6 +58,7 @@ void os_hal_spi_init()
         return;
     }
 #if CONFIG_NUM_SPI == 0
+    (void)ret;
     (void)i;
 #endif
 #if CONFIG_NUM_SPI >= 1

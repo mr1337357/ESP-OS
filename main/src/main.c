@@ -9,6 +9,7 @@
 #include "os_vfs.h"
 #include "os_thread.h"
 #include "os_filedes.h"
+#include "os_wifi.h"
 
 void list_dir(char *dirname, int indent)
 {
