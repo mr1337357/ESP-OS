@@ -1,6 +1,8 @@
 #include <sys/types.h>
 #include <sys/ioctl.h>
 
+#include "os_wifi.h"
+
 struct i2c_msg
 {
     uint16_t addr;
@@ -49,6 +51,7 @@ struct i2c_rdwr_ioctl_data
 #define HANDLE_IS_GPIO 1
 #define HANDLE_IS_I2C  2
 #define HANDLE_IS_SPI  3
+#define HANDLE_IS_WIFI 4
 
 extern i2c_master_bus_handle_t i2c_handle_0;
 extern i2c_master_dev_handle_t i2c_dev_handle_0;
@@ -63,6 +66,7 @@ typedef struct
 
 typedef struct
 {
+    int cs_pin;
     char spimode;
     uint32_t khz;
 } spi_info;
@@ -226,6 +230,7 @@ int os_devfs_spi_open(const char *path, int flags, int mode)
     int device;
     int cs;
     int fd;
+    int cspin = -1;
     sscanf(&path[7],"%d.%d",&device,&cs);
     if(device < 0 || device > CONFIG_NUM_SPI)
     {
@@ -236,11 +241,51 @@ int os_devfs_spi_open(const char *path, int flags, int mode)
     {
         return -1;
     }
+    switch(cs)
+    {
+#if CONFIG_SPI_0_NUMCS > 0
+        case 0:
+            cspin = CONFIG_SPI_0_CS_0;
+            break;
+#endif
+#if CONFIG_SPI_0_NUMCS > 1
+        case 1:
+            cspin = CONFIG_SPI_0_CS_1;
+            break;
+#endif
+#if CONFIG_SPI_0_NUMCS > 2
+        case 2:
+            cspin = CONFIG_SPI_0_CS_2;
+            break;
+#endif
+        default:
+            cspin = -1;
+    }
 #endif
 #if CONFIG_NUM_SPI >= 2
     if(device == 1 && (cs < 0 || cs > CONFIG_SPI_1_NUMCS))
     {
         return -1;
+    }
+    switch(cs)
+    {
+#if CONFIG_SPI_1_NUMCS > 0
+        case 0:
+            cspin = CONFIG_SPI_1_CS_0;
+            break;
+#endif
+#if CONFIG_SPI_1_NUMCS > 1
+        case 1:
+            cspin = CONFIG_SPI_1_CS_1;
+            break;
+#endif
+#if CONFIG_SPI_1_NUMCS > 2
+        case 2:
+            cspin = CONFIG_SPI_1_CS_2;
+            break;
+#endif
+        default:
+            cspin = -1;
     }
 #endif
     fd = os_devfs_fd_nextcontext();
@@ -250,7 +295,8 @@ int os_devfs_spi_open(const char *path, int flags, int mode)
     }
     fd_context[fd].inuse = 1;
     fd_context[fd].type = HANDLE_IS_SPI;
-    fd_context[fd].index = (device << 4) | cs;
+    fd_context[fd].index = device;
+    fd_context[fd].sinfo.cs_pin = cspin;
     printf("spidev %d.%d\n",device,cs);
     return fd;
 }
@@ -286,6 +332,15 @@ int os_devfs_open(void* ctx, const char * path, int flags, int mode)
     if(!strncmp(path,"/i2c-",strlen("/i2c-")))
     {
         fd = os_devfs_i2c_open(path, flags, mode);
+    }
+    if(!strcmp(path,"/wifi"))
+    {
+        fd = os_devfs_fd_nextcontext();
+        if(fd >= 0)
+        {
+            fd_context[fd].inuse = 1;
+            fd_context[fd].type = HANDLE_IS_WIFI;
+        }
     }
     return fd;
 }
@@ -360,7 +415,7 @@ struct dirent *os_devfs_readdir(void *ctx, DIR *pdir)
         if(epdir->index == CONFIG_SPI_0_NUMCS + CONFIG_SPI_1_NUMCS)
         {
             epdir->index = 0;
-            epdir->flags = HANDLE_IS_NONE;
+            epdir->flags = HANDLE_IS_WIFI;
         }
         else
         {
@@ -375,6 +430,21 @@ struct dirent *os_devfs_readdir(void *ctx, DIR *pdir)
             epdir->index++;
             rv = 1;
         }
+    }
+    if(epdir->flags == HANDLE_IS_WIFI)
+    {
+        if(epdir->index == 0)
+        {
+            sprintf(dent.d_name,"wifi");
+            epdir->index++;
+            rv = 1;
+        }
+        else
+        {
+            epdir->index = 0;
+            epdir->flags = HANDLE_IS_NONE;
+        }
+
     }
     if(rv > 0)
     {
@@ -540,8 +610,10 @@ int os_devfs_ioctl(void* ctx, int fd, int cmd, va_list args)
         case HANDLE_IS_I2C:
             return os_devfs_i2c_ioctl(fd, cmd, args);
             break;
+        case HANDLE_IS_WIFI:
+            return os_wifi_ioctl(fd, cmd, args);
+            break;
     }
-    return 0;
     return -1;
 }
 

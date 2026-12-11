@@ -12,6 +12,7 @@
 #include "os_thread.h"
 #include "os_filedes.h"
 #include "os_psram.h"
+#include "os_socket.h"
 
 typedef struct
 {
@@ -80,10 +81,17 @@ typedef struct
     struct timeval *timeout;
 } select_args;
 
+typedef struct
+{
+    int domain;
+    int type;
+    int protocol;
+} socket_args;
+
 int syscall_file_read(fileop *fop)
 {
     os_thread *current = os_threads_get_current_thread();
-    if(fop->fd < 0 || fop->fd >= 10)
+    if(fop->fd < 0 || fop->fd >= OS_THREADS_MAX_FILES)
     {
         return -1;
     }
@@ -97,7 +105,7 @@ int syscall_file_read(fileop *fop)
 int syscall_file_write(fileop *fop)
 {
     os_thread *current = os_threads_get_current_thread();
-    if(fop->fd < 0 || fop->fd >= 10)
+    if(fop->fd < 0 || fop->fd >= OS_THREADS_MAX_FILES)
     {
         return -1;
     }
@@ -112,14 +120,14 @@ int syscall_file_open(fileop *fop)
 {
     os_thread *current = os_threads_get_current_thread();
     int fd;
-    for(fd = 0; fd < 10; fd++)
+    for(fd = 0; fd < OS_THREADS_MAX_FILES; fd++)
     {
         if(current->filedes_list[fd] < 0)
         {
             break;
         }
     }
-    if(fd == 10)
+    if(fd == OS_THREADS_MAX_FILES)
     {
         return -1;
     }
@@ -136,7 +144,7 @@ int syscall_file_close(fileop *fop)
 {
     int tempfd = fop->fd;
     os_thread *current = os_threads_get_current_thread();
-    if(tempfd < 0 || tempfd >= 10)
+    if(tempfd < 0 || tempfd >= OS_THREADS_MAX_FILES)
     {
         return -1;
     }
@@ -233,24 +241,24 @@ int syscall_free(void *ptr)
 int syscall_dup2(dup2_args *args)
 {
     os_thread *current = os_threads_get_current_thread();
-    if(args->oldfd < 0 || args->oldfd >= 10)
+    if(args->oldfd < 0 || args->oldfd >= OS_THREADS_MAX_FILES)
     {
         return -1;
     }
-    if(args->newfd >= 10)
+    if(args->newfd >= OS_THREADS_MAX_FILES)
     {
         return -1;
     }
     if(args->newfd < 0)
     {
-        for(args->newfd = 0; args->newfd < 10; args->newfd++)
+        for(args->newfd = 0; args->newfd < OS_THREADS_MAX_FILES; args->newfd++)
         {
             if(current->filedes_list[args->newfd] < 0)
             {
                 break;
             }
         }
-        if(args->newfd == 10)
+        if(args->newfd == OS_THREADS_MAX_FILES)
         {
             return -1;
         }
@@ -264,7 +272,7 @@ int syscall_dup2(dup2_args *args)
 int syscall_ioctl(ioctl_args *args)
 {
     os_thread *current = os_threads_get_current_thread();
-    if(args->fd < 0 || args->fd >= 10)
+    if(args->fd < 0 || args->fd >= OS_THREADS_MAX_FILES)
     {
         return -1;
     }
@@ -305,7 +313,76 @@ int syscall_settimeofday(struct timeval *tv)
 
 int syscall_select(select_args *sa)
 {
-    return select(sa->nfds, sa->readfds, sa->writefds, sa->exceptfds, sa->timeout);
+    os_thread *current = os_threads_get_current_thread();
+    int i;
+    int nfds = 0;
+    int rv;
+    int virt;
+    int phys;
+    fd_set readfds;
+    fd_set writefds;
+    fd_set exceptfds;
+    FD_ZERO(&readfds);
+    FD_ZERO(&writefds);
+    FD_ZERO(&exceptfds);
+    //translate application file descriptors to kernel file descriptors
+    for(i=0;i<sa->nfds;i++)
+    {
+        if(current->filedes_list[i] < 0)
+        {
+            continue;
+        }
+        virt = current->filedes_list[i];
+        phys = os_file_virt2phys(virt);
+        if(nfds < phys)
+        {
+            nfds = phys;
+        }
+        if(FD_ISSET(i,sa->readfds))
+        {
+            FD_SET(phys,&readfds);
+        }
+        if(FD_ISSET(i,sa->writefds))
+        {
+            FD_SET(phys,&writefds);
+        }
+        if(FD_ISSET(i,sa->exceptfds))
+        {
+            FD_SET(phys,&exceptfds);
+        }
+    }
+    rv = select(nfds+1, &readfds, &writefds, &exceptfds, sa->timeout);
+    if(rv < 1)
+    {
+        return rv;
+    }
+    for(i=0;i<sa->nfds;i++)
+    {
+        virt = current->filedes_list[i];
+        phys = os_file_virt2phys(virt);
+        if(FD_ISSET(i,sa->readfds))
+        {
+            if(!FD_ISSET(phys,&readfds))
+            {
+                FD_CLR(i,sa->readfds);
+            }
+        }
+        if(FD_ISSET(i,sa->writefds))
+        {
+            if(!FD_ISSET(phys,&writefds))
+            {
+                FD_CLR(i,sa->writefds);
+            }
+        }
+        if(FD_ISSET(i,sa->exceptfds))
+        {
+            if(!FD_ISSET(phys,&exceptfds))
+            {
+                FD_CLR(i,sa->exceptfds);
+            }
+        }
+    }
+    return rv;
 }
 
 int syscall_mkdir(char *path)
@@ -313,6 +390,29 @@ int syscall_mkdir(char *path)
     os_thread *current = os_threads_get_current_thread();
     char *abspath = os_file_rel2abs(current->cwd,path);
     return mkdir(abspath,0777);
+}
+
+int syscall_socket(socket_args *sa)
+{
+    os_thread *current = os_threads_get_current_thread();
+    int fd;
+    for(fd = 0; fd < OS_THREADS_MAX_FILES; fd++)
+    {
+        if(current->filedes_list[fd] < 0)
+        {
+            break;
+        }
+    }
+    if(fd == OS_THREADS_MAX_FILES)
+    {
+        return -1;
+    }
+    current->filedes_list[fd] = os_socket(sa->domain,sa->type,sa->protocol);
+    if(current->filedes_list[fd] < 0)
+    {
+        return -1;
+    }
+    return fd;
 }
 
 int syscall_handler(int syscall, void *args)
@@ -376,6 +476,9 @@ int syscall_handler(int syscall, void *args)
             break;
         case SYSCALL_MKDIR:
             return syscall_mkdir(args);
+            break;
+        case SYSCALL_SOCKET:
+            return syscall_socket(args);
             break;
     }
     return 0;

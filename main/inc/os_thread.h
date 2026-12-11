@@ -6,6 +6,7 @@
 #include "freertos/task.h"
 
 #define OS_THREADS_MAX_THREADS 16
+#define OS_THREADS_MAX_FILES 20
 
 struct alloc_chain
 {
@@ -22,7 +23,7 @@ typedef struct
     alloc_chain_t *code;
     alloc_chain_t *heap;
     char cwd[256];
-    int filedes_list[10];
+    int filedes_list[OS_THREADS_MAX_FILES];
     SemaphoreHandle_t close_sem;
 } os_thread;
 
@@ -32,5 +33,7 @@ os_thread *os_threads_get_current_thread();
 os_thread *os_threads_get_thread(int pid);
 int os_threads_create(void *entry,void *threadarg);
 void os_threads_exec(char *filename, int argc, char **argv, char **envp);
+
+int os_threads_fd_usr2virt(int fd);
 
 #endif

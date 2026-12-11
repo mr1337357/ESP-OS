@@ -1,0 +1,1 @@
+int os_socket(int domain, int type, int protocol);

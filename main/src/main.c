@@ -66,7 +66,7 @@ void init_launcher(void *arg)
 
 void app_main(void)
 {
-    esp_err_t ret;
+    //esp_err_t ret;
     vTaskDelay(1000 / portTICK_PERIOD_MS);
     printf("os start\n");
     os_psram_init();

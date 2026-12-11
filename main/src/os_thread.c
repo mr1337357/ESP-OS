@@ -36,7 +36,7 @@ void os_threads_init()
     memset(threads,0,sizeof(threads));
     for(i=0;i<OS_THREADS_MAX_THREADS;i++)
     {
-        for(j=0;j<10;j++)
+        for(j=0;j<OS_THREADS_MAX_FILES;j++)
         {
             threads[i].filedes_list[j] = -1;
         }
@@ -90,7 +90,7 @@ void _os_threads_launcher(void *arg)
     free(thrd);
     thrd_local.entry(thrd_local.arg);
     //mytask = threads[pid].task;
-    for(fd = 0; fd < 10; fd++)
+    for(fd = 0; fd < OS_THREADS_MAX_FILES; fd++)
     {
         if(threads[pid].filedes_list[fd] >= 0)
         {
@@ -107,7 +107,7 @@ void _os_threads_launcher(void *arg)
 void os_threads_copyfiles(int newpid, int oldpid)
 {
     int i;
-    for(i=0;i<10;i++)
+    for(i=0;i<OS_THREADS_MAX_FILES;i++)
     {
         if(threads[oldpid].filedes_list[i] >= 0)
         {
@@ -221,4 +221,10 @@ void os_threads_exec(char *filename, int argc, char **argv, char **envp)
 
     xTaskCreate(_os_threads_launcher, "app", 4096, thrd, tskIDLE_PRIORITY, &threads[pid].task);
     vTaskDelete(oldtask);
+}
+
+int os_threads_fd_usr2virt(int fd)
+{
+    os_thread *current = os_threads_get_current_thread();
+    return current->filedes_list[fd];
 }

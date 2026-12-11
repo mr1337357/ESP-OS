@@ -9,7 +9,7 @@
 #include <stdarg.h>
 #include <sys/ioctl.h>
 
-#define OS_MAX_FILES 20
+#define OS_MAX_FILES 40
 
 #define OS_FILE_ISDIR               (1<<0)
 #define OS_FILE_BLOCK_WORKAROUND    (1<<1)
@@ -40,6 +40,19 @@ void filedes_init()
     }
 }
 
+int os_file_virt2phys(int virt)
+{
+    if(virt < 0 || virt >= OS_MAX_FILES)
+    {
+        return -1;
+    }
+    if(files[virt].opencount < 1)
+    {
+        return -1;
+    }
+    return files[virt].fd;
+}
+
 int os_file_adopt(FILE *adopted)
 {
     int fd;
@@ -57,6 +70,25 @@ int os_file_adopt(FILE *adopted)
     files[fd].opencount = 1;
     files[fd].fd = fileno(adopted);
     files[fd].flags = OS_FILE_BLOCK_WORKAROUND | OS_FILE_FSYNC_WORKAROUND | OS_FILE_ECHO;
+    return fd;
+}
+
+int os_file_fadopt(int newfd)
+{
+    int fd;
+    for(fd=0;fd<OS_MAX_FILES;fd++)
+    {
+        if(files[fd].opencount == 0)
+        {
+            break;
+        }
+    }
+    if(fd == OS_MAX_FILES)
+    {
+        return -1;
+    }
+    files[fd].opencount = 1;
+    files[fd].fd = newfd;
     return fd;
 }
 
@@ -274,3 +306,4 @@ char *os_file_rel2abs(const char *base, char *filename)
     strcat(temp_path,filename);
     return realpath(temp_path,combined_path);
 }
+

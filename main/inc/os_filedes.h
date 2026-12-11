@@ -6,7 +6,11 @@
 
 void filedes_init();
 
+int os_file_virt2phys(int virt);
+
 int os_file_adopt(FILE *adopted);
+
+int os_file_fadopt(int newfd);
 
 int os_file_open(char *filename, int mode);
 

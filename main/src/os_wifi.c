@@ -88,7 +88,9 @@ int os_wifi_get_status(uint32_t *ip)
 
 int os_wifi_stop()
 {
-    int rv = esp_wifi_stop();
+    esp_wifi_disconnect();
+    esp_wifi_stop();
+    esp_wifi_deinit();
     wifi_mode = WIFI_MODE_NULL;
     my_ip = 0;
     if(wifi_netif != 0)
@@ -96,18 +98,18 @@ int os_wifi_stop()
         esp_netif_destroy_default_wifi(wifi_netif);
         wifi_netif = 0;
     }
-    return rv;
+    return 0;
 }
 
 int os_wifi_init_scan()
 {
     os_wifi_init();
-    if(wifi_mode != WIFI_MODE_NULL)
+    if(wifi_mode == WIFI_MODE_NULL)
     {
         wifi_netif = esp_netif_create_default_wifi_sta();
         assert(wifi_netif);
         wifi_init_config_t cfg = WIFI_INIT_CONFIG_DEFAULT();
-        //cfg.nvs_enable = 0;
+        cfg.nvs_enable = 0;
         ESP_ERROR_CHECK(esp_wifi_init(&cfg));
         ESP_ERROR_CHECK(esp_wifi_set_mode(WIFI_MODE_STA));
         ESP_ERROR_CHECK(esp_wifi_start());
@@ -132,8 +134,12 @@ int os_wifi_scan_next(wifi_ap_record_t *record)
     return -1;
 }
 
-int os_wifi_init_sta(char *ssid, char *pass)
+int os_wifi_init_sta(char *ssid, char *pass, uint8_t *bssid)
 {
+    if(!ssid)
+    {
+        return -1;
+    }
     os_wifi_init();
     if(wifi_mode != WIFI_MODE_NULL)
     {
@@ -144,7 +150,7 @@ int os_wifi_init_sta(char *ssid, char *pass)
     assert(wifi_netif);
 
     wifi_init_config_t cfg = WIFI_INIT_CONFIG_DEFAULT();
-    //cfg.nvs_enable = 0;
+    cfg.nvs_enable = 0;
     ESP_ERROR_CHECK(esp_wifi_init(&cfg));
 
 
@@ -163,7 +169,15 @@ int os_wifi_init_sta(char *ssid, char *pass)
         },
     };
     strcpy((char *)wifi_config.sta.ssid,ssid);
-    strcpy((char *)wifi_config.sta.password,pass);
+    wifi_config.sta.password[0] = 0;
+    if(pass)
+    {
+        strcpy((char *)wifi_config.sta.password,pass);
+    }
+    if(bssid)
+    {
+        memcpy(wifi_config.sta.bssid,bssid,6);
+    }
     ESP_ERROR_CHECK(esp_wifi_set_mode(WIFI_MODE_STA) );
     ESP_ERROR_CHECK(esp_wifi_set_config(WIFI_IF_STA, &wifi_config) );
     ESP_ERROR_CHECK(esp_wifi_start() );
@@ -193,4 +207,81 @@ int os_wifi_init_sta(char *ssid, char *pass)
         return -1;
     }
 
+}
+
+int os_wifi_open(int fd, int flags, int mode)
+{
+    return -1;
+}
+
+#define _IOCTL(x,y) (long)((x<<8)|(y<<0))
+
+#define WIFI_IOCTL 'w'
+
+#define WIFI_IOCTL_INIT_SCAN _IOCTL(WIFI_IOCTL,1)
+#define WIFI_IOCTL_SCAN_NEXT _IOCTL(WIFI_IOCTL,2)
+#define WIFI_IOCTL_INIT_STA  _IOCTL(WIFI_IOCTL,3)
+#define WIFI_IOCTL_GET_IP    _IOCTL(WIFI_IOCTL,4)
+#define WIFI_IOCTL_DEINIT    _IOCTL(WIFI_IOCTL,5)
+
+struct sta_data
+{
+    char *ssid;
+    char *pass;
+    uint8_t *bssid;
+};
+
+struct ap_info_v1
+{
+    uint8_t ap_info_version;
+    char ssid[32];
+    uint8_t bssid[6];
+
+};
+
+static int os_wifi_get_ap_info(struct ap_info_v1 *ap_info)
+{
+    wifi_ap_record_t record;
+    int rv = os_wifi_scan_next(&record);
+    if(rv == 1)
+    {
+        strncpy(ap_info->ssid,(char *)record.ssid,32);
+        memcpy(ap_info->bssid,record.bssid,6);
+    }
+    return rv;
+}
+
+int os_wifi_ioctl(int fd, int cmd, va_list args)
+{
+    struct ap_info_v1 *ap_info;
+    struct sta_data *sta;
+    uint32_t *ip;
+
+    switch(cmd)
+    {
+        case WIFI_IOCTL_INIT_SCAN:
+            return os_wifi_init_scan();
+            break;
+
+        case WIFI_IOCTL_SCAN_NEXT:
+            ap_info = va_arg(args, struct ap_info_v1 *);
+            return os_wifi_get_ap_info(ap_info);
+            break;
+
+        case WIFI_IOCTL_INIT_STA:
+            sta = va_arg(args, struct sta_data *);
+            return os_wifi_init_sta(sta->ssid,sta->pass, sta->bssid);
+            break;
+
+        case WIFI_IOCTL_GET_IP:
+            ip = va_arg(args, uint32_t *);
+            return os_wifi_get_status(ip);
+            break;
+
+        case WIFI_IOCTL_DEINIT:
+            os_wifi_stop();
+            return 0;
+            break;
+    }
+    return 0;
 }
