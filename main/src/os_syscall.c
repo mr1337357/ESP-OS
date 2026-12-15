@@ -88,6 +88,22 @@ typedef struct
     int protocol;
 } socket_args;
 
+typedef struct
+{
+    int fd;
+    int level;
+    int option_name;
+    void *option_value;
+    socklen_t *option_len;
+} sockopt_args;
+
+typedef struct
+{
+    int fd;
+    struct sockaddr *address;
+    socklen_t address_len;
+} connect_args;
+
 int syscall_file_read(fileop *fop)
 {
     os_thread *current = os_threads_get_current_thread();
@@ -415,6 +431,37 @@ int syscall_socket(socket_args *sa)
     return fd;
 }
 
+int syscall_setsockopt(sockopt_args *sa)
+{
+    os_thread *current = os_threads_get_current_thread();
+    if(current->filedes_list[sa->fd] < 0)
+    {
+        return -1;
+    }
+    return os_setsockopt(current->filedes_list[sa->fd], sa->level, sa->option_name, sa->option_value, *sa->option_len);
+}
+
+int syscall_getsockopt(sockopt_args *sa)
+{
+    os_thread *current = os_threads_get_current_thread();
+    if(current->filedes_list[sa->fd] < 0)
+    {
+        return -1;
+    }
+    return os_getsockopt(current->filedes_list[sa->fd], sa->level, sa->option_name, sa->option_value, sa->option_len);
+}
+
+int syscall_connect(connect_args *ca)
+{
+    os_thread *current = os_threads_get_current_thread();
+    if(current->filedes_list[sa->fd] < 0)
+    {
+        return -1;
+    }
+    return os_connect(current->filedes_list[ca->fd], ca->address, ca->addrlen);
+}
+
+
 int syscall_handler(int syscall, void *args)
 {
     //printf("syscall_handler(%d, %p)\r\n",syscall, args);
@@ -479,6 +526,15 @@ int syscall_handler(int syscall, void *args)
             break;
         case SYSCALL_SOCKET:
             return syscall_socket(args);
+            break;
+        case SYSCALL_SETSOCKOPT:
+            return syscall_setsockopt(args);
+            break;
+        case SYSCALL_GETSOCKOPT:
+            return syscall_getsockopt(args);
+            break;
+        case SYSCALL_CONNECT:
+            return syscall_connect(args);
             break;
     }
     return 0;

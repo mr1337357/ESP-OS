@@ -23,5 +23,11 @@ int syscall_handler(int syscall, void *args);
 #define SYSCALL_SELECT 17
 #define SYSCALL_MKDIR 18
 #define SYSCALL_SOCKET 19
+#define SYSCALL_SETSOCKOPT 20
+#define SYSCALL_GETSOCKOPT 21
+#define SYSCALL_CONNECT 22
+#define SYSCALL_BIND 23
+#define SYSCALL_LISTEN 24
+#define SYSCALL_ACCEPT 25
 
 #endif
