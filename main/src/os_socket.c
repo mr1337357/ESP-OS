@@ -30,7 +30,7 @@ int os_setsockopt(int socket, int level, int option_name, const void *option_val
     return setsockopt(realfd, level, option_name, option_value, option_len);
 }
 
-int os_getsockopt(int socket, int level, int option_name, const void *option_value, socklen_t *option_len)
+int os_getsockopt(int socket, int level, int option_name, void *option_value, socklen_t *option_len)
 {
     int realfd = os_file_virt2phys(socket);
     if(realfd < 0)

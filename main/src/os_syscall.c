@@ -454,11 +454,11 @@ int syscall_getsockopt(sockopt_args *sa)
 int syscall_connect(connect_args *ca)
 {
     os_thread *current = os_threads_get_current_thread();
-    if(current->filedes_list[sa->fd] < 0)
+    if(current->filedes_list[ca->fd] < 0)
     {
         return -1;
     }
-    return os_connect(current->filedes_list[ca->fd], ca->address, ca->addrlen);
+    return os_connect(current->filedes_list[ca->fd], ca->address, ca->address_len);
 }
 
 
