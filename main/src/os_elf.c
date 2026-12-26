@@ -37,6 +37,10 @@ char *elf_get_strtab(FILE *app, int e_shoff, int e_shstrndx)
     elf_file_read(app, &shdr, sizeof(shdr));
     elf_file_seek(app, shdr.sh_offset);
     strtab = os_psram_code_malloc(shdr.sh_size);
+    if(!strtab)
+    {
+        return 0;
+    }
     elf_file_read(app, strtab, shdr.sh_size);
     return strtab;
 }
@@ -310,6 +314,11 @@ uint32_t elf_load(const char *filename)
         return 0;
     }
     strtab = elf_get_strtab(app,e32_hdr.e_shoff,e32_hdr.e_shstrndx);
+    if(!strtab)
+    {
+        fclose(app);
+        return 0;
+    }
     entry = elf_load_sections(app,e32_hdr.e_entry,e32_hdr.e_shoff,e32_hdr.e_shnum,strtab);
     //entry = elf_load_sections(app,e32_hdr.e_phoff,e32_hdr.e_phnum,e32_hdr.e_entry);
     fclose(app);

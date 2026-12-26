@@ -11,50 +11,13 @@
 #include "os_filedes.h"
 #include "os_wifi.h"
 
-void list_dir(char *dirname, int indent)
-{
-    struct dirent *f;
-    int i;
-    DIR *d = opendir(dirname);
-    if(!d)
-    {
-        if(indent == 0)
-        {
-            printf("not a dir %s\n",dirname);
-        }
-        return;
-    }
-    f = readdir(d);
-    while(f)
-    {
-        for(i=0;i<indent;i++)
-        {
-            printf(" ");
-        }
-        printf("%s\n",f->d_name);
-        if(f->d_type == DT_DIR)
-        {
-            char *name = malloc(256);
-            strcpy(name,dirname);
-            strcat(name,"/");
-            strcat(name,f->d_name);
-            list_dir(name,indent+2);
-            free(name);
-        }
-        f = readdir(d);
-    }
-    closedir(d);
-}
-
 void init_launcher(void *arg)
 {
     int fd;
     os_thread *current = os_threads_get_current_thread();
     fd = os_file_adopt(stdin);
-    printf("stdin fileno %d\n",fileno(stdin));
     current->filedes_list[0] = fd;
     fd = os_file_adopt(stdout);
-    printf("stdout fileno %d\n",fileno(stdin));
     current->filedes_list[1] = fd;
     current->filedes_list[2] = fd;
     strcpy(current->cwd,"/");

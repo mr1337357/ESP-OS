@@ -1,0 +1,2 @@
+base=$(dirname ${BASH_SOURCE[0]})
+python ${base}/tiny_harness.py $@

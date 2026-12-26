@@ -1,0 +1,37 @@
+{
+  "default": {
+    "url": "http://10.0.0.143:11434",
+    "timeout": 120
+  },
+  "roles": {
+    "advisor": {
+      "url": "http://127.0.0.1:11434",
+      "model": "qwen3.5:9b",
+      "system": "You will provide advice and information to the user but will complete any tasks assigned.",
+      "allowed_tools": ["readfile","file_list"]
+    },
+    "manager": {
+      "model": "qwen3.5:4b",
+      "system": "you are a project manager in charge of delegating tasks to programmers",
+      "allowed_tools": ["read_file","delegate","shell"]
+    },
+    "coder1": {
+      "url": "http://10.0.0.3:11434",
+      "model": "qwen3.5:9b",
+      "system": "You are an expert coding assistant. You will write clean code but do not add any features beyond what is requested.",
+      "allowed_tools": ["file_list","readfile","append","replaceblock"]
+    },
+    "coder2": {
+      "url": "http://10.0.0.59:11434",
+      "model": "qwen3.5:9b",
+      "system": "You are an expert coding assistant. You will write clean code but do not add any features beyond what is requested.",
+      "allowed_tools": ["file_list","readfile","append","replaceblock"]
+    },
+    "gemma26": {
+      "url": "http://10.0.0.3:11434",
+      "model": "gemma4:26b",
+      "system": "You are an expert coding assistant. You will write clean code but do not add any features beyond what is requested.",
+      "allowed_tools": ["file_list","readfile","append","replaceblock"]
+    }
+  }
+}

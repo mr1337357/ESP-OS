@@ -17,6 +17,7 @@ struct i2c_rdwr_ioctl_data
 	int nmsgs;			/* number of i2c_msgs */
 };
 
+#define DEVFS_NUM_FD  20
 
 #define _IOCTL(x,y) (long)((x<<8)|(y<<0))
 
@@ -91,7 +92,7 @@ typedef struct
 
 } fd_ctx;
 
-fd_ctx fd_context[20];
+fd_ctx fd_context[DEVFS_NUM_FD];
 
 typedef struct 
 {
@@ -107,7 +108,7 @@ fd_set *gpio_readfds_out;
 int os_devfs_fd_nextcontext()
 {
     int i;
-    for(i=0;i<20;i++)
+    for(i=0;i<DEVFS_NUM_FD;i++)
     {
         if(!fd_context[i].inuse)
         {
@@ -120,6 +121,10 @@ int os_devfs_fd_nextcontext()
 ssize_t os_devfs_gpio_write(int fd, const void *data, size_t size)
 {
     if(fd_context[fd].index < 0 || fd_context[fd].index >= CONFIG_NUM_GPIO)
+    {
+        return -1;
+    }
+    if(data == NULL)
     {
         return -1;
     }
@@ -140,7 +145,7 @@ ssize_t os_devfs_gpio_write(int fd, const void *data, size_t size)
 
 ssize_t os_devfs_write(void* p, int fd, const void *data, size_t size)
 {
-    if(fd < 0 || fd >= 20)
+    if(fd < 0 || fd >= DEVFS_NUM_FD)
     {
         return -1;
     }
@@ -184,7 +189,7 @@ ssize_t os_devfs_gpio_read(int fd, void *dst, size_t size)
 
 ssize_t os_devfs_read(void* ctx, int fd, void * dst, size_t size)
 {
-    if(fd < 0 || fd >= 20)
+    if(fd < 0 || fd >= DEVFS_NUM_FD)
     {
         return -1;
     }
@@ -347,7 +352,7 @@ int os_devfs_open(void* ctx, const char * path, int flags, int mode)
 
 int os_devfs_close(void* ctx, int fd)
 {
-    if(fd<0 || fd >= 20)
+    if(fd<0 || fd >= DEVFS_NUM_FD)
     {
         return -1;
     }
@@ -455,6 +460,10 @@ struct dirent *os_devfs_readdir(void *ctx, DIR *pdir)
 
 int  os_devfs_closedir(void *ctx, DIR *pdir)
 {
+    if(pdir == NULL)
+    {
+        return -1;
+    }
     free(pdir);
     return 0;
 }
@@ -464,7 +473,7 @@ void gpio_isr_handler(void* arg)
     BaseType_t xHigherPriorityTaskWoken = pdFALSE;
     int pin = (int)arg;
     int i;
-    for(i=0;i<20;i++)
+    for(i=0;i<DEVFS_NUM_FD;i++)
     {
         if(fd_context[i].inuse && fd_context[i].type == HANDLE_IS_GPIO && fd_context[i].index == pin)
         {
@@ -481,7 +490,15 @@ void gpio_isr_handler(void* arg)
 int os_devfs_gpio_ioctl(int fd, int cmd, va_list args)
 {
     unsigned int *arg;
+    if(fd < 0 || fd >= DEVFS_NUM_FD || !fd_context[fd].inuse)
+    {
+        return -1;
+    }
     arg = va_arg(args, unsigned int *);
+    if(arg == NULL)
+    {
+        return -1;
+    }
     switch(cmd)
     {
         case GPIO_IOCTL_SET_MODE:
@@ -522,6 +539,10 @@ int os_devfs_i2c_rdwr(int fd, struct i2c_rdwr_ioctl_data *data)
     i2c_master_dev_handle_t active_dev;
     struct i2c_msg *msg;
     uint8_t address;
+    if(data == NULL)
+    {
+        return -1;
+    }
     if(fd_context[fd].index == 0)
     {
         active_dev = i2c_dev_handle_0;
@@ -582,10 +603,18 @@ int os_devfs_i2c_ioctl(int fd, int cmd, va_list args)
     {
         case I2C_IOCTL_SET_SLAVE:
             arg = va_arg(args, unsigned int *);
+            if(arg == NULL)
+            {
+                return -1;
+            }
             fd_context[fd].iinfo.address = *arg;
             break;
         case I2C_IOCTL_RDWR:
             data = va_arg(args, struct i2c_rdwr_ioctl_data *);
+            if(data == NULL)
+            {
+                return -1;
+            }
             return os_devfs_i2c_rdwr(fd,data);
             break;
     }
@@ -594,7 +623,7 @@ int os_devfs_i2c_ioctl(int fd, int cmd, va_list args)
 
 int os_devfs_ioctl(void* ctx, int fd, int cmd, va_list args)
 {
-    if(fd < 0 || fd >= 20)
+    if(fd < 0 || fd >= DEVFS_NUM_FD)
     {
         return -1;
     }
